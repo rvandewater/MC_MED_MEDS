@@ -75,7 +75,8 @@ those. There is no ICU-stay id.
 | Source table   | Event(s)                           | Code pattern                                                                                                   | Time                                                 | Value(s)                                     |
 | -------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------- |
 | `visits.csv`   | Demographics (static)              | `GENDER//…`, `RACE//…`, `ETHNICITY//…`                                                                         | —                                                    |                                              |
-|                | Arrival, age, payor                | `ED_ARRIVAL//{Means_of_arrival}`, `AGE`, `PAYOR//{Payor_class}`                                                | `Arrival_time`                                       | `AGE`: perturbed age (years)                 |
+|                | Birth (estimated, one per patient) | `MEDS_BIRTH`                                                                                                   | mean of `Arrival_time − (Age + 0.5)` years           |                                              |
+|                | Arrival, payor                     | `ED_ARRIVAL//{Means_of_arrival}`, `PAYOR//{Payor_class}`                                                       | `Arrival_time`                                       |                                              |
 |                | Triage                             | `TRIAGE//ESI//{acuity}`, `TRIAGE//CHIEF_COMPLAINT//{complaint}`, `TRIAGE//{HR,RR,SPO2,SBP,DBP,TEMP}//{unit}`   | `Arrival_time`                                       | vitals as `numeric_value`                    |
 |                | ED course                          | `ED_ROOMED`, `ED_DISPOSITION//{ED_dispo}`, `HOSPITAL_ADMISSION//{Admit_service}`, `ED_DEPARTURE`               | respective timestamp                                 | `ED_DEPARTURE`: ED LOS (hours)               |
 |                | ED diagnoses                       | `ED_DIAGNOSIS//ICD//10CM//{code}`, `ED_DIAGNOSIS//ICD//9CM//{code}` (dotted)                                   | `Departure_time` (else `Dispo_time`)                 | first ICD-10 code: `text_value` = `Dx_name`  |
@@ -113,12 +114,12 @@ written in [UCUM](https://ucum.org/) by suMEDS's `sumeds_normalize_units` post-s
 `Cel`, `mmHg` becomes `mm[Hg]`). The spelling as recorded stays in `unit_source_value`, a spelling
 suMEDS does not know is kept as it is, and no code changes (`TRIAGE//TEMP//degC` keeps its name):
 
-| Codes                                            | `unit` from                                                                                                                                                                                                                                                                      |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LAB//...`                                       | `Component_units` (already the code's last segment), in UCUM; none for `//UNK`                                                                                                                                                                                                   |
-| `VITAL//{Measure}//...`                          | the unit the [PhysioNet page](https://physionet.org/content/mc-med/1.0.1/) (Table 7) states per measure, as UCUM: `{beats}/min`, `{breaths}/min`, `%`, `mm[Hg]` (SBP, DBP, MAP), `[degF]`, `L/min` (LPM_O2); none for Perf, Pain and the HRV measures, which have no stated unit |
-| `TRIAGE//{HR,RR,SPO2,SBP,DBP,TEMP}//{unit}`      | the unit PhysioNet (Table 1) states (the code's last segment), as UCUM: `{beats}/min`, `{breaths}/min`, `%`, `mm[Hg]`, `Cel`                                                                                                                                                     |
-| `AGE`, `ED_DEPARTURE`, `HOSPITAL_DISCHARGE//...` | PhysioNet (Table 1), as UCUM: `a` (years), `h` (`ED_LOS`), `d` (`Hosp_LOS`)                                                                                                                                                                                                      |
+| Codes                                       | `unit` from                                                                                                                                                                                                                                                                      |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LAB//...`                                  | `Component_units` (already the code's last segment), in UCUM; none for `//UNK`                                                                                                                                                                                                   |
+| `VITAL//{Measure}//...`                     | the unit the [PhysioNet page](https://physionet.org/content/mc-med/1.0.1/) (Table 7) states per measure, as UCUM: `{beats}/min`, `{breaths}/min`, `%`, `mm[Hg]` (SBP, DBP, MAP), `[degF]`, `L/min` (LPM_O2); none for Perf, Pain and the HRV measures, which have no stated unit |
+| `TRIAGE//{HR,RR,SPO2,SBP,DBP,TEMP}//{unit}` | the unit PhysioNet (Table 1) states (the code's last segment), as UCUM: `{beats}/min`, `{breaths}/min`, `%`, `mm[Hg]`, `Cel`                                                                                                                                                     |
+| `ED_DEPARTURE`, `HOSPITAL_DISCHARGE//...`   | PhysioNet (Table 1), as UCUM: `h` (`ED_LOS`), `d` (`Hosp_LOS`)                                                                                                                                                                                                                   |
 
 MEDS-Extract (since 0.9.0) writes `unit` as one String per code and fails if a code has more than
 one unit. No MC-MED code does: lab units are part of the lab code, and every literal is fixed per
@@ -144,8 +145,17 @@ post-stages run in this order: `sumeds_link_unit_siblings`, `sumeds_normalize_un
   output. In v1.0.1 every
   timestamp matches the first layout, so every dropped row is one whose time is missing.
 - **Triage** has no timestamp of its own and is placed at ED arrival.
-- **Age** is perturbed (±2 years, clipped to 18–90) and there is no birth date, so it is an `AGE`
-  measurement at each arrival, and there is no `MEDS_BIRTH`.
+- **Birth** is estimated: MC-MED has no birth date, only `Age`, a whole number of years at each visit
+  that the dataset authors perturbed by a uniform random number from −2 to 2 drawn anew for every visit,
+  then clipped to 18–90 ([Kansal et al. 2025](https://doi.org/10.1038/s41597-025-05419-5), Methods →
+  Deidentification and Technical Validation). Timestamps are shifted once per patient, so each visit gives
+  its own estimate, `Arrival_time − (Age + 0.5)` years (a year is 365.2425 days; the 0.5 puts the birth
+  halfway through the year of age), and `MEDS_BIRTH` is their mean over the patient's visits. The noise
+  (standard deviation about 1.4 years per visit) shrinks with the number of visits, but a single-visit
+  patient's birth is only accurate to a few years. Ages of 18 and 90 may be clipped and are left out unless
+  the patient has no other age; a patient with only those has a bound rather than an estimate (at least 18,
+  or at most 90, at their visits). Ages computed from `MEDS_BIRTH` therefore differ from the `Age` recorded
+  at a visit by up to a few years. Every patient gets one `MEDS_BIRTH`, and it has no `hadm_id`.
 - **Deaths** are in-hospital only. MC-MED records a death as a hospital discharge disposition
   starting with `Expired`, and no death registry is linked, so deaths after discharge are not
   captured and a subject without `MEDS_DEATH` is not known to be alive. `MEDS_DEATH` is placed at
@@ -165,7 +175,9 @@ post-stages run in this order: `sumeds_link_unit_siblings`, `sumeds_normalize_un
   description.
 - **Past medical history** codes are written without the dot in `pmh.csv` (`CodeType` `Dx10` /
   `Dx9`). The ETL restores the dot (after the 3rd character, or the 4th for ICD-9 E codes), so past
-  and ED diagnoses share one layout, e.g. `E119` → `PMH//ICD//10CM//E11.9`.
+  and ED diagnoses share one layout, e.g. `E119` → `PMH//ICD//10CM//E11.9`. A missing `Noted_date` is
+  written as 2150-01-01, the dataset authors' placeholder (Kansal et al. 2025, Technical Validation), so
+  those entries sit at the start of the shifted timeline, and a few of them come before `MEDS_BIRTH`.
 - **Hospital discharge** has no timestamp in MC-MED. It is reconstructed as
   `Arrival_time + Hosp_LOS` days, assuming `Hosp_LOS` covers the whole encounter, ED stay included.
   `Hosp_LOS` is a whole number of days (0 for about 4% of admissions), so the time is clamped to no
@@ -275,7 +287,7 @@ baseline. A MEDS-Extract, suMEDS or polars upgrade can also move the output, so 
 
 ## How this package works
 
-This is a *config-only* ETL package: its entire substance is
+This is a *config-first* ETL package: its substance is
 [`src/MC_MED_MEDS/configs/event_configs.yaml`](src/MC_MED_MEDS/configs/event_configs.yaml),
 a MESSY (MEDS-Extract Specification Syntax YAML) file declaring where the raw data lives
 (`sources:`) and how its rows map to MEDS events. The `MEDS_extract.pipelines` entry point in
@@ -284,6 +296,11 @@ generic runner (`meds-extract-run`) does everything else: staged download, the c
 pipeline, and provenance stamping. See the
 [MEDS-Extract documentation](https://github.com/mmcdermott/MEDS_extract) for the MESSY format and
 runner details.
+The one step MESSY cannot express, reducing `visits.csv` to one estimated birth time per patient
+(see [Modelling choices](#modelling-choices-and-caveats)), is the `mcmed_subject_birth` stage in
+[`src/MC_MED_MEDS/mcmed_subject_birth.py`](src/MC_MED_MEDS/mcmed_subject_birth.py), which the MESSY file
+declares in `etl.pre_stages` and a `MEDS_transforms.stages` entry point registers; it writes the
+`subject_birth` table the MESSY file reads, and leaves the raw files untouched.
 The MESSY file also declares suMEDS's `sumeds_link_unit_siblings`, `sumeds_normalize_units` and
 `sumeds_enrich` stages in `etl.post_stages`,
 and a second entry point registers [`src/MC_MED_MEDS/sumeds_rules.yaml`](src/MC_MED_MEDS/sumeds_rules.yaml) with
@@ -320,6 +337,17 @@ This repository was generated from the
 template; run `uvx copier update` (with a clean git tree) to pull in template improvements.
 
 ## Breaking changes
+
+### Unreleased
+
+- **`AGE` is replaced by one estimated `MEDS_BIRTH` per patient**
+  ([#25](https://github.com/rvandewater/MC_MED_MEDS/issues/25)). The per-visit `AGE` events (and their
+  `codes.parquet` row) are gone; each patient instead gets one `MEDS_BIRTH`, the mean over their visits
+  of `Arrival_time − (Age + 0.5)` years (see [Modelling choices](#modelling-choices-and-caveats)), so MEDS
+  tools that compute age from the birth code now work on MC-MED. A new pre-stage, `mcmed_subject_birth`,
+  computes it, so the package now ships a little Python besides the MESSY file. To migrate, compute age at
+  an event as `(time − birth) / 365.2425 days` from the subject's `MEDS_BIRTH`; this is the averaged
+  estimate, not the perturbed age recorded at that visit, which is no longer in the output.
 
 ### 0.4.0 (2026-11-27)
 

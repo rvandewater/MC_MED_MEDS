@@ -45,10 +45,13 @@ source .venv/bin/activate
 
 ## Project Layout
 
-This is a config-only ETL package:
+This is a config-first ETL package:
 
 - [`src/MC_MED_MEDS/configs/event_configs.yaml`](src/MC_MED_MEDS/configs/event_configs.yaml) is the MESSY
-  config: where the raw data lives and how its rows become MEDS events. It is the whole ETL.
+  config: where the raw data lives and how its rows become MEDS events. It is the whole ETL but for one step.
+- [`src/MC_MED_MEDS/mcmed_subject_birth.py`](src/MC_MED_MEDS/mcmed_subject_birth.py) is that step, a
+  pre-stage the config declares: it reduces `visits.csv` to one estimated birth time per patient, which MESSY
+  cannot express (it has no self-joins). Its unit tests are in `tests/test_subject_birth.py`.
 - [`src/MC_MED_MEDS/sumeds_rules.yaml`](src/MC_MED_MEDS/sumeds_rules.yaml) holds the suMEDS rules that
   validate the ICD codes and add their titles and parents. Its patterns must match the code layouts of the
   config.
