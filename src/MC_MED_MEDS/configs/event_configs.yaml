@@ -552,13 +552,28 @@ numerics:
 # pmh.csv — past medical history diagnoses (MRN). pmh.csv writes ICD codes without the dot and
 # labels them `Dx10` / `Dx9`; the dot is restored (after the 3rd character, or the 4th for ICD-9
 # E codes) so past and ED diagnoses share one layout: Dx10 `E119` -> `PMH//ICD//10CM//E11.9`.
+# A missing Noted_date (1900-01-01 in the source EHR) was de-identified to 2150-01-01, the start of
+# the shifted timeline (Kansal et al. 2025, Technical Validation), which would put the entry decades
+# before the patient's visits and before their MEDS_BIRTH. Such an entry is placed at the patient's
+# first ED arrival instead, the earliest time the history is known to have been recorded by: the
+# join takes the patient's earliest visits.Arrival_time (`min` compares the ISO-8601 strings, which
+# all share one layout in v1.0.1). No real Noted_date falls on 2150-01-01 in v1.0.1.
 # ------------------------------------------------------------------------------------------------
 pmh:
+  _table:
+    joins:
+      visits:
+        key: MRN
+        cols:
+          Arrival_time: min
   past_medical_history_icd10:
     code: >-
       ("PMH//ICD//10CM//" + $Code[:3] + ("." + $Code[3:] if len_chars($Code) > 3 else ""))
       if $CodeType == "Dx10"
-    time: &noted_time 'coalesce($Noted_date::?"%Y-%m-%d", $Noted_date::?"%Y-%m-%dT%H:%M:%SZ", $Noted_date::?"%Y-%m-%dT%H:%M:%S%.fZ", $Noted_date::?"%Y-%m-%dT%H:%M:%S", $Noted_date::?"%Y-%m-%d %H:%M:%S")'
+    time: &noted_time >-
+      coalesce($Arrival_time::?"%Y-%m-%dT%H:%M:%SZ", $Arrival_time::?"%Y-%m-%dT%H:%M:%S%.fZ", $Arrival_time::?"%Y-%m-%dT%H:%M:%S", $Arrival_time::?"%Y-%m-%d %H:%M:%S", $Arrival_time::?"%Y-%m-%d %H:%M:%S%.f")
+      if $Noted_date[:10] == "2150-01-01"
+      else coalesce($Noted_date::?"%Y-%m-%d", $Noted_date::?"%Y-%m-%dT%H:%M:%SZ", $Noted_date::?"%Y-%m-%dT%H:%M:%S%.fZ", $Noted_date::?"%Y-%m-%dT%H:%M:%S", $Noted_date::?"%Y-%m-%d %H:%M:%S")
     _metadata:
       _self:
         description: $Desc10 if len_chars($Desc10) > 0

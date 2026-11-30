@@ -178,6 +178,20 @@ def test_past_medical_history_codes_are_dotted_icd(events: pl.DataFrame, codes: 
     assert description["PMH//ICD//9CM//401.9"] is None  # empty Desc10
 
 
+def test_placeholder_history_dates_move_to_first_arrival(events: pl.DataFrame):
+    """A 2150-01-01 Noted_date (the authors' placeholder for a missing date) becomes the first ED arrival."""
+    pmh = events.filter(pl.col("code").str.starts_with("PMH//"))
+    assert pmh.filter(pl.col("time") < datetime(2151, 1, 1)).is_empty()
+    times = pmh.group_by("subject_id").agg(pl.col("time").unique().sort())
+    times = dict(zip(times["subject_id"].to_list(), times["time"].to_list()))
+    # Patient 1's earlier of two arrivals (CSN 101), next to the real Noted_date entries.
+    assert times[1] == [datetime(2199, 6, 1), datetime(2200, 1, 1, 10, 0)]
+    # Patient 4's only entry is a placeholder: their one arrival (CSN 401).
+    assert times[4] == [datetime(2280, 7, 1, 9, 0)]
+    # Real dates are unchanged.
+    assert times[3] == [datetime(2300, 1, 1)]
+
+
 def test_ed_diagnoses_have_no_dataset_description(codes: pl.DataFrame):
     """Dx_name varies for one ICD code, so it must not end up (concatenated) in codes.parquet."""
     dx = codes.filter(pl.col("code").str.starts_with("ED_DIAGNOSIS//"))

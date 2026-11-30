@@ -176,8 +176,10 @@ post-stages run in this order: `sumeds_link_unit_siblings`, `sumeds_normalize_un
 - **Past medical history** codes are written without the dot in `pmh.csv` (`CodeType` `Dx10` /
   `Dx9`). The ETL restores the dot (after the 3rd character, or the 4th for ICD-9 E codes), so past
   and ED diagnoses share one layout, e.g. `E119` → `PMH//ICD//10CM//E11.9`. A missing `Noted_date` is
-  written as 2150-01-01, the dataset authors' placeholder (Kansal et al. 2025, Technical Validation), so
-  those entries sit at the start of the shifted timeline, and a few of them come before `MEDS_BIRTH`.
+  written as 2150-01-01 in the release, the dataset authors' placeholder (Kansal et al. 2025, Technical
+  Validation), which would put the entry decades before the patient's visits; such an entry is placed at the
+  patient's first ED arrival instead (47 entries in v1.0.1). A handful of entries with real dates still come
+  before the estimated `MEDS_BIRTH`.
 - **Hospital discharge** has no timestamp in MC-MED. It is reconstructed as
   `Arrival_time + Hosp_LOS` days, assuming `Hosp_LOS` covers the whole encounter, ED stay included.
   `Hosp_LOS` is a whole number of days (0 for about 4% of admissions), so the time is clamped to no
@@ -348,6 +350,13 @@ template; run `uvx copier update` (with a clean git tree) to pull in template im
   computes it, so the package now ships a little Python besides the MESSY file. To migrate, compute age at
   an event as `(time − birth) / 365.2425 days` from the subject's `MEDS_BIRTH`; this is the averaged
   estimate, not the perturbed age recorded at that visit, which is no longer in the output.
+
+- **Past-medical-history entries without a date are placed at the patient's first ED arrival.** The release
+  writes a missing `Noted_date` as 2150-01-01 (the dataset authors' placeholder), which put those
+  `PMH//…` events at the start of the shifted timeline, decades before the patient's visits and before
+  `MEDS_BIRTH`. Codes are unchanged; only the time of these events moves (47 events in v1.0.1). To find
+  them, look for `PMH//…` events at a subject's first `ED_ARRIVAL//…` time that have no real `Noted_date`
+  in `pmh.csv`.
 
 ### 0.4.0 (2026-11-27)
 
