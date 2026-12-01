@@ -340,7 +340,7 @@ template; run `uvx copier update` (with a clean git tree) to pull in template im
 
 ## Breaking changes
 
-### Unreleased
+### 0.5.0 (2026-12-01)
 
 - **`AGE` is replaced by one estimated `MEDS_BIRTH` per patient**
   ([#25](https://github.com/rvandewater/MC_MED_MEDS/issues/25)). The per-visit `AGE` events (and their
