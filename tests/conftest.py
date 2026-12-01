@@ -15,7 +15,8 @@ The rows reproduce the quirks of the real files that the config has to handle:
 - in-hospital deaths, recorded only as an "Expired" discharge disposition;
 - a visit without a departure time;
 - orders without a ``Procedure_ID``;
-- past-medical-history codes without the dot, labelled ``Dx10`` / ``Dx9``.
+- past-medical-history codes without the dot, labelled ``Dx10`` / ``Dx9``;
+- past-medical-history entries with the 2150-01-01 placeholder for a missing ``Noted_date``.
 """
 
 import subprocess
@@ -92,6 +93,8 @@ MRN,Noted_date,CodeType,Code,Desc10,CCS,DescCCS
 2,2250-01-01T00:00:00Z,Dx9,E8490,Synthetic history C,2,Synthetic CCS
 3,2300-01-01T00:00:00Z,Dx9,V4581,Synthetic history D,3,Synthetic CCS
 3,2300-01-01T00:00:00Z,Dx10,S7200XA,Synthetic history E,3,Synthetic CCS
+1,2150-01-01T00:00:00Z,Dx10,I10,Synthetic history B,1,Synthetic CCS
+4,2150-01-01T00:00:00Z,Dx10,Z000,Synthetic history A,1,Synthetic CCS
 """
 
 MEDS = """\

@@ -59,6 +59,11 @@ MC_MED_MEDS = ["**/__pycache__/*", "**/*.pyc", "**/.DS_Store"]
 [project.entry-points."MEDS_extract.pipelines"]
 "MC-MED" = "MC_MED_MEDS.configs:event_configs.yaml"
 
+# Registers the `mcmed_subject_birth` pre-stage the spec declares under `etl.pre_stages`: it reduces
+# visits.csv to one estimated birth time per patient, which the spec's `subject_birth` table reads.
+[project.entry-points."MEDS_transforms.stages"]
+mcmed_subject_birth = "MC_MED_MEDS.mcmed_subject_birth:main"
+
 # Registers the suMEDS rules under the same name, so the spec's `sumeds_enrich: {rules: MC-MED}` and
 # `--rules MC-MED` find them.
 [project.entry-points."sumeds.rules"]

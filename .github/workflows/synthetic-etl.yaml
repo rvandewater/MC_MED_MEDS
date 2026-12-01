@@ -5,9 +5,11 @@ name: Synthetic ETL for MESSY files using MESSY_synth
 # this catches expressions that only work on the values of one particular release. It complements
 # the hand-written fixtures in tests/, which check specific values.
 #
-# MC-MED has no pre-MEDS stage, so the whole pipeline runs, including the `sumeds_enrich`
-# post-stage. That stage fetches ontology packs from GitHub; a failed fetch is a warning, not a
-# failure, so it cannot make this job flaky.
+# `--extra-column visits/Age=int -R Age=18:90`: the `mcmed_subject_birth` pre-stage reads
+# `visits.Age`, which the config itself never reads, so MESSY-synth only generates it when asked.
+# With it the whole pipeline runs, the pre-stage included, as does the `sumeds_enrich` post-stage.
+# That stage fetches ontology packs from GitHub; a failed fetch is a warning, not a failure, so it
+# cannot make this job flaky.
 
 on:
   push:
@@ -47,14 +49,15 @@ jobs:
       - name: Install dependencies
         run: |
           uv sync --locked
-          # MESSY_synth 0.1.1 reads MEDS-Extract 0.8 and 0.9 configs, so it installs next to the
-          # locked MEDS-Extract 0.9, and it generates values for several regexes on one column,
-          # which the k-th-item slots need.
-          uv pip install "MESSY_synth==0.1.1"
+          # MESSY_synth 0.1.2 reads MEDS-Extract 0.8 and 0.9 configs, so it installs next to the
+          # locked MEDS-Extract 0.9; it generates values for several regexes on one column, which the
+          # k-th-item slots need, and has `--extra-column` for the birth pre-stage's `visits.Age`.
+          uv pip install "MESSY_synth==0.1.2"
 
       - name: Generate and extract synthetic data
         run: |
-          uv run --no-sync MESSY-synth ./src/MC_MED_MEDS/configs/event_configs.yaml -o raw_synthetic/ --explain
+          uv run --no-sync MESSY-synth ./src/MC_MED_MEDS/configs/event_configs.yaml -o raw_synthetic/ --explain \
+            --extra-column visits/Age=int -R Age=18:90
           uv run --no-sync meds-extract-run spec=MC-MED output_dir=./MC_MED_meds_synth \
             input_dir=raw_synthetic do_download=false
           for f in dataset.json codes.parquet subject_splits.parquet; do

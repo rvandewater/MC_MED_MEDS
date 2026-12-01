@@ -3,8 +3,10 @@
 # MC-MED (Multimodal Clinical Monitoring in the Emergency Department) — 118,385 adult ED visits
 # (70,545 patients) at Stanford Health Care, 2020–2022. https://physionet.org/content/mc-med/1.0.1/
 #
-# This ONE file defines the whole ETL: where the raw data lives (`sources:`) and how its rows
-# become MEDS events (the per-table sections below). Once this package is installed:
+# This file defines the ETL: where the raw data lives (`sources:`) and how its rows become MEDS
+# events (the per-table sections below). The one step it cannot express, reducing visits.csv to one
+# estimated birth time per patient, is the `mcmed_subject_birth` pre-stage it declares under
+# `etl.pre_stages` (src/MC_MED_MEDS/mcmed_subject_birth.py). Once this package is installed:
 #
 #     meds-extract-run spec=MC-MED output_dir=/path/to/output
 #
@@ -27,8 +29,10 @@
 #     row into a variable number of events, so each value gets its own fixed slot (`_1`, `_2`, …),
 #     extracted by position with a regex; empty slots give a null code and are dropped (the
 #     per-event WARNING then counts them as "with null code").
-#   * `Age` is perturbed (±2 years, clipped to [18, 90]); no birth date exists, so age is emitted
-#     as a numeric `AGE` event at each ED arrival and there is no `MEDS_BIRTH`.
+#   * No birth date exists, and `Age` is perturbed anew at every visit (a uniform whole number of
+#     years from -2 to 2, then clipped to [18, 90]). The `mcmed_subject_birth` pre-stage (this
+#     package) averages each visit's `Arrival_time - (Age + 0.5) years` over the patient's visits
+#     into one birth time per patient, which the `subject_birth` table below emits as `MEDS_BIRTH`.
 #   * `MEDS_DEATH` marks in-hospital deaths only (hospital discharge disposition "Expired…"); no
 #     death registry is linked, so a subject without `MEDS_DEATH` is not known to be alive.
 #   * Every visit-scoped event carries the visit's `CSN` in an extra `hadm_id` column, so MEDS events
@@ -82,6 +86,10 @@ etl:
   # the enrichment in metadata/dataset.json. A failed enrichment (e.g. without internet access)
   # leaves codes.parquet as it was and does not fail the run; `suMEDS-enrich OUTPUT_DIR` finishes it
   # later. Leave it out of a run with `skip_stages=[sumeds_enrich]`.
+  # MESSY cannot reduce a table over its own rows, so this stage (registered by this package)
+  # writes one estimated birth time per patient from visits.csv as the `subject_birth` table.
+  pre_stages:
+    - mcmed_subject_birth
   post_stages:
     # suMEDS's shared stage links unit siblings: codes that differ only in their unit
     # (`LAB//<name>//mmol/L`, `LAB//<name>//umol/L`, and `LAB//<name>//UNK` once the name has a real
@@ -105,11 +113,11 @@ _defaults:
 # so their unit is a literal, each one the unit the MC-MED 1.0.1 PhysioNet page
 # (https://physionet.org/content/mc-med/1.0.1/, publicly readable; the files themselves are under the
 # PhysioNet Credentialed Health Data License 1.5.0) states for that column or measure: Table 1
-# (visits) for age, triage vitals and lengths of stay, Table 7 (numerics) for the `Measure`s. Only
+# (visits) for triage vitals and lengths of stay, Table 7 (numerics) for the `Measure`s. Only
 # the unit is taken, written in the short form the triage codes already use. Measures the page gives
 # no unit for (Perf, Pain, 1min_HRV, 5min_HRV) get none.
 #
-# The constant codes that get a unit (AGE, ED_DEPARTURE and the triage vitals) are plain literals:
+# The constant codes that get a unit (ED_DEPARTURE and the triage vitals) are plain literals:
 # MEDS-Extract (>= 0.8.1, mmcdermott/MEDS_extract#166) attaches `_self` metadata to literal codes,
 # and a row whose time column is null yields no event, so no guard on the time column is needed.
 
@@ -148,18 +156,6 @@ visits:
         description: >-
           f"Arrival at the emergency department; means of arrival: {$Means_of_arrival if len_chars($Means_of_arrival) > 0 else 'UNK'}
           (MC-MED visits.Means_of_arrival, at visits.Arrival_time)"
-  age:
-    code: "'AGE'"
-    time: *arrival_time
-    numeric_value: $Age::?float64
-    hadm_id: $CSN
-    _metadata:
-      _self:
-        description: >-
-          "Patient age in years at ED arrival, perturbed by the dataset authors (within 2 years,
-          clipped to 18-90) (MC-MED visits.Age)"
-        # PhysioNet, Table 1: "Patient age in years".
-        unit: '"a"'
   payor:
     # MC-MED records only Medicare and Medicaid; the ~60% of visits with neither are `PAYOR//UNK`.
     code: 'f"PAYOR//{$Payor_class if len_chars($Payor_class) > 0 else ''UNK''}"'
@@ -319,8 +315,7 @@ visits:
           f"Hospital admission from the ED; admitting service: {$Admit_service if len_chars($Admit_service) > 0 else 'UNK'} (MC-MED
           visits.Admit_service, at visits.Admit_time)"
   ed_departure:
-    # numeric_value: ED length of stay in hours. The guard is the event's own time column, as for
-    # AGE (see UNITS above).
+    # numeric_value: ED length of stay in hours (see UNITS above).
     code: "'ED_DEPARTURE'"
     time: 'coalesce($Departure_time::?"%Y-%m-%dT%H:%M:%SZ", $Departure_time::?"%Y-%m-%dT%H:%M:%S%.fZ", $Departure_time::?"%Y-%m-%dT%H:%M:%S", $Departure_time::?"%Y-%m-%d %H:%M:%S", $Departure_time::?"%Y-%m-%d %H:%M:%S%.f")'
     numeric_value: $ED_LOS::?float64
@@ -419,6 +414,25 @@ visits:
           "In-hospital death (MEDS standard code): a hospital discharge disposition starting with
           Expired (MC-MED visits.DC_dispo), placed at the reconstructed hospital discharge time, else at
           ED departure. Deaths after discharge are not recorded"
+
+# ------------------------------------------------------------------------------------------------
+# subject_birth — one row per patient (MRN, birth_time, n_visits, ages_clipped), written by the
+# `mcmed_subject_birth` pre-stage from visits.csv (see `etl.pre_stages` and the module's docstring).
+# birth_time is the mean over the patient's visits of Arrival_time - (Age + 0.5) years (365.2425
+# days): Age is a whole number of years, so +0.5 puts the birth halfway through it, and the
+# per-visit perturbation (uniform from -2 to 2 years, Kansal et al. 2025) averages out over visits.
+# Ages of 18 and 90 may be clipped and are left out unless the patient has no other age.
+# ------------------------------------------------------------------------------------------------
+subject_birth:
+  birth:
+    code: "'MEDS_BIRTH'"
+    time: '$birth_time::"%Y-%m-%dT%H:%M:%S"'
+    _metadata:
+      _self:
+        description: >-
+          "Birth, estimated: MC-MED has no birth date, so this is the mean over the patient's ED visits
+          of arrival time minus (age + 0.5) years, with ages perturbed by the dataset authors (MC-MED
+          visits.Age, visits.Arrival_time)"
 
 # ------------------------------------------------------------------------------------------------
 # orders.csv — every order placed during the visit (CSN only → join visits for MRN).
@@ -538,13 +552,28 @@ numerics:
 # pmh.csv — past medical history diagnoses (MRN). pmh.csv writes ICD codes without the dot and
 # labels them `Dx10` / `Dx9`; the dot is restored (after the 3rd character, or the 4th for ICD-9
 # E codes) so past and ED diagnoses share one layout: Dx10 `E119` -> `PMH//ICD//10CM//E11.9`.
+# A missing Noted_date (1900-01-01 in the source EHR) was de-identified to 2150-01-01, the start of
+# the shifted timeline (Kansal et al. 2025, Technical Validation), which would put the entry decades
+# before the patient's visits and before their MEDS_BIRTH. Such an entry is placed at the patient's
+# first ED arrival instead, the earliest time the history is known to have been recorded by: the
+# join takes the patient's earliest visits.Arrival_time (`min` compares the ISO-8601 strings, which
+# all share one layout in v1.0.1). No real Noted_date falls on 2150-01-01 in v1.0.1.
 # ------------------------------------------------------------------------------------------------
 pmh:
+  _table:
+    joins:
+      visits:
+        key: MRN
+        cols:
+          Arrival_time: min
   past_medical_history_icd10:
     code: >-
       ("PMH//ICD//10CM//" + $Code[:3] + ("." + $Code[3:] if len_chars($Code) > 3 else ""))
       if $CodeType == "Dx10"
-    time: &noted_time 'coalesce($Noted_date::?"%Y-%m-%d", $Noted_date::?"%Y-%m-%dT%H:%M:%SZ", $Noted_date::?"%Y-%m-%dT%H:%M:%S%.fZ", $Noted_date::?"%Y-%m-%dT%H:%M:%S", $Noted_date::?"%Y-%m-%d %H:%M:%S")'
+    time: &noted_time >-
+      coalesce($Arrival_time::?"%Y-%m-%dT%H:%M:%SZ", $Arrival_time::?"%Y-%m-%dT%H:%M:%S%.fZ", $Arrival_time::?"%Y-%m-%dT%H:%M:%S", $Arrival_time::?"%Y-%m-%d %H:%M:%S", $Arrival_time::?"%Y-%m-%d %H:%M:%S%.f")
+      if $Noted_date[:10] == "2150-01-01"
+      else coalesce($Noted_date::?"%Y-%m-%d", $Noted_date::?"%Y-%m-%dT%H:%M:%SZ", $Noted_date::?"%Y-%m-%dT%H:%M:%S%.fZ", $Noted_date::?"%Y-%m-%dT%H:%M:%S", $Noted_date::?"%Y-%m-%d %H:%M:%S")
     _metadata:
       _self:
         description: $Desc10 if len_chars($Desc10) > 0

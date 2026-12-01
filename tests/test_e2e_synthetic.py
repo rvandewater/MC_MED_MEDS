@@ -1,7 +1,7 @@
 """End-to-end test of the full ETL on the tiny synthetic MC-MED-shaped dataset of ``conftest.py``."""
 
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -178,6 +178,20 @@ def test_past_medical_history_codes_are_dotted_icd(events: pl.DataFrame, codes: 
     assert description["PMH//ICD//9CM//401.9"] is None  # empty Desc10
 
 
+def test_placeholder_history_dates_move_to_first_arrival(events: pl.DataFrame):
+    """A 2150-01-01 Noted_date (the authors' placeholder for a missing date) becomes the first ED arrival."""
+    pmh = events.filter(pl.col("code").str.starts_with("PMH//"))
+    assert pmh.filter(pl.col("time") < datetime(2151, 1, 1)).is_empty()
+    times = pmh.group_by("subject_id").agg(pl.col("time").unique().sort())
+    times = dict(zip(times["subject_id"].to_list(), times["time"].to_list()))
+    # Patient 1's earlier of two arrivals (CSN 101), next to the real Noted_date entries.
+    assert times[1] == [datetime(2199, 6, 1), datetime(2200, 1, 1, 10, 0)]
+    # Patient 4's only entry is a placeholder: their one arrival (CSN 401).
+    assert times[4] == [datetime(2280, 7, 1, 9, 0)]
+    # Real dates are unchanged.
+    assert times[3] == [datetime(2300, 1, 1)]
+
+
 def test_ed_diagnoses_have_no_dataset_description(codes: pl.DataFrame):
     """Dx_name varies for one ICD code, so it must not end up (concatenated) in codes.parquet."""
     dx = codes.filter(pl.col("code").str.starts_with("ED_DIAGNOSIS//"))
@@ -195,7 +209,26 @@ def test_in_hospital_deaths_are_meds_death(events: pl.DataFrame):
     assert discharge["time"].to_list() == [times[102]]
     # Without a Hosp_LOS there is no discharge event; the death falls back to ED departure.
     assert times[301] == datetime(2300, 3, 1, 13, 0)
-    assert events.filter(pl.col("code") == "MEDS_BIRTH").is_empty()
+
+
+def test_birth_is_estimated_once_per_patient(events: pl.DataFrame, codes: pl.DataFrame):
+    """One MEDS_BIRTH per patient: the mean over visits of arrival minus (Age + 0.5) years."""
+    births = events.filter(pl.col("code") == "MEDS_BIRTH")
+    assert sorted(births["subject_id"].to_list()) == [1, 2, 3, 4]
+    assert births["hadm_id"].is_null().all()
+    time = dict(zip(births["subject_id"].to_list(), births["time"].to_list()))
+    year = timedelta(days=365.2425)
+    # Patient 1 is 40 at both visits (CSN 101, 102), so the birth is between the two estimates.
+    first, second = datetime(2200, 1, 1, 10, 0) - 40.5 * year, datetime(2200, 1, 5, 18, 0) - 40.5 * year
+    assert abs(time[1] - (first + (second - first) / 2)) <= timedelta(seconds=1)
+    assert time[3] == datetime(2300, 3, 1, 12, 0) - 30.5 * year  # space-separated arrival
+    # Birth is each subject's first timed event, and the per-visit AGE code is gone.
+    first_events = events.drop_nulls("time").sort("subject_id", "time").group_by("subject_id").first()
+    assert set(first_events["code"].to_list()) == {"MEDS_BIRTH"}
+    assert "AGE" not in events["code"].to_list()
+    assert (
+        codes.filter(pl.col("code") == "MEDS_BIRTH")["description"].str.starts_with("Birth, estimated").all()
+    )
 
 
 def test_numeric_codes_carry_their_unit(events: pl.DataFrame, codes: pl.DataFrame):
@@ -215,7 +248,6 @@ def test_numeric_codes_carry_their_unit(events: pl.DataFrame, codes: pl.DataFram
     assert unit["VITAL//SpO2//Monitor"] == "%"
     assert unit["TRIAGE//TEMP//degC"] == "Cel"
     assert unit["TRIAGE//HR//bpm"] == "{beats}/min"
-    assert unit["AGE"] == "a"
     assert unit["ED_DEPARTURE"] == "h"
     assert unit["HOSPITAL_DISCHARGE//Home"] == "d"
     # No unit recorded or documented: none given.
@@ -240,11 +272,9 @@ def test_lab_unit_siblings_get_their_stem(events: pl.DataFrame, codes: pl.DataFr
 
 def test_unit_guards_drop_no_event(events: pl.DataFrame):
     """The time-column guards that let the constant codes carry a unit drop no event that has a time."""
-    counts = {
-        c: events.filter(pl.col("code") == c).height for c in ("AGE", "ED_DEPARTURE", "TRIAGE//HR//bpm")
-    }
+    counts = {c: events.filter(pl.col("code") == c).height for c in ("ED_DEPARTURE", "TRIAGE//HR//bpm")}
     # Five visits; CSN 401 has no departure time.
-    assert counts == {"AGE": 5, "ED_DEPARTURE": 4, "TRIAGE//HR//bpm": 5}
+    assert counts == {"ED_DEPARTURE": 4, "TRIAGE//HR//bpm": 5}
     # A missing triage value still gives its (valueless) event, as before.
     temps = events.filter(pl.col("code") == "TRIAGE//TEMP//degC")
     assert temps.height == 5 and temps["numeric_value"].null_count() == 1
