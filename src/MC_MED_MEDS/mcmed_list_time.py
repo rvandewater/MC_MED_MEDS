@@ -1,14 +1,14 @@
-"""The ``mcmed_list_time`` pre-stage: when a patient's past-medical-history and home-medication lists are known.
+"""The ``mcmed_list_time`` pre-stage: when a patient's history and home-medication lists are placed.
 
 ``pmh.csv`` and ``meds.csv`` are keyed by patient (``MRN``), not by visit: PhysioNet documents them as
 "organized by patient (MRN)", linked to the visits by ``MRN`` only, and describes ``Active`` as whether the
 patient "was thought to be using the medication at the time of the visit", one visit per patient. Neither
 the PhysioNet page nor the paper (Kansal et al., Sci Data 12, 1094 (2025)) gives an extraction time or a
 visit for the lists. Each entry carries a date (``Noted_date``; ``Entry_date``, ``Start_date``, ``End_date``),
-but the list is one snapshot per patient, taken at their last visit: in v1.0.1 no home-medication entry is
-dated after the patient's last ED arrival day, and entries dated during an earlier visit exist only for
-patients who came back. Placing each entry at its own date (MC-MED-MEDS up to 0.5.0) therefore let the inputs
-at a visit reveal whether the patient returns (rvandewater/MC_MED_MEDS#28).
+but the list is one snapshot per patient, taken at their last visit: in v1.0.1 almost no home-medication
+entry (under 0.01%) is dated on or after the patient's last ED arrival day, and entries dated during an
+earlier visit exist only for patients who came back. Placing each entry at its own date (MC-MED-MEDS up to
+0.5.0) therefore let the inputs at a visit reveal whether the patient returns (rvandewater/MC_MED_MEDS#28).
 
 So the whole list is placed at the time it is known to exist: after the patient's last visit. This stage
 writes, per patient, ``list_time``: 00:00 of the day after the latest time the ETL places any visit-scoped
@@ -21,10 +21,10 @@ them. Stamping the list at the last visit's arrival instead would make its prese
 last visit".
 
 MESSY cannot reduce over several tables, so this MEDS-Transforms stage, declared under ``etl.pre_stages`` in
-the MESSY file, writes ``<output_dir>/subject_list_time.csv`` (``MRN``, ``list_time``), which the MESSY file's
-``pmh`` and ``meds`` tables join on ``MRN``. It is a csv so that ``convert_to_parquet`` infers its ``MRN`` type
-exactly as it does for ``pmh.csv`` and ``meds.csv``; a join needs both keys of one type. The raw tree is never
-modified.
+the MESSY file, writes ``<output_dir>/subject_list_time.csv`` (``MRN``, ``list_time``), which the MESSY
+file's ``pmh`` and ``meds`` tables join on ``MRN``. It is a csv so that ``convert_to_parquet`` infers its
+``MRN`` type exactly as it does for ``pmh.csv`` and ``meds.csv``; a join needs both keys of one type. The raw
+tree is never modified.
 """
 
 from __future__ import annotations
@@ -56,7 +56,9 @@ def _parse(col: str) -> Any:
     """A timestamp column parsed against every layout the MESSY file accepts (null where none matches)."""
     import polars as pl
 
-    return pl.coalesce([pl.col(col).str.strptime(pl.Datetime("us"), fmt, strict=False) for fmt in ARRIVAL_FORMATS])
+    return pl.coalesce(
+        [pl.col(col).str.strptime(pl.Datetime("us"), fmt, strict=False) for fmt in ARRIVAL_FORMATS]
+    )
 
 
 def compute_list_times(visits: Any, csn_tables: dict[str, Any] | None = None) -> Any:
@@ -104,7 +106,9 @@ def compute_list_times(visits: Any, csn_tables: dict[str, Any] | None = None) ->
     import polars as pl
 
     los = pl.col("Hosp_LOS").cast(pl.Float64, strict=False)
-    discharge = pl.when(los >= 0).then(_parse("Arrival_time") + pl.duration(seconds=(los * 86400).cast(pl.Int64)))
+    discharge = pl.when(los >= 0).then(
+        _parse("Arrival_time") + pl.duration(seconds=(los * 86400).cast(pl.Int64))
+    )
     per_visit = [
         visits.lazy().select(
             "MRN",
@@ -130,7 +134,9 @@ def compute_list_times(visits: Any, csn_tables: dict[str, Any] | None = None) ->
         .sort("MRN")
         .select(
             "MRN",
-            (pl.col("t").dt.truncate("1d") + pl.duration(days=1)).dt.strftime(LIST_TIME_FORMAT).alias("list_time"),
+            (pl.col("t").dt.truncate("1d") + pl.duration(days=1))
+            .dt.strftime(LIST_TIME_FORMAT)
+            .alias("list_time"),
         )
     )
     return out.collect(engine="streaming")
