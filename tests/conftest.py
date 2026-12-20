@@ -16,7 +16,9 @@ The rows reproduce the quirks of the real files that the config has to handle:
 - a visit without a departure time;
 - orders without a ``Procedure_ID``;
 - past-medical-history codes without the dot, labelled ``Dx10`` / ``Dx9``;
-- past-medical-history entries with the 2150-01-01 placeholder for a missing ``Noted_date``.
+- past-medical-history entries with the 2150-01-01 placeholder for a missing ``Noted_date``;
+- per-patient history and home-medication lists dated before, during and after a visit, and a radiology
+  result after the patient's last ED departure.
 """
 
 import subprocess
@@ -75,6 +77,7 @@ CSN,Order_time,Result_time,Display_name,Abnormal,Component_name,Component_result
 RADS = """\
 CSN,Order_time,Result_time,Study,Impression
 201,2250-06-01T20:30:00Z,2250-06-01T21:30:00Z,Synthetic study,Synthetic impression text.
+301,2300-03-01T12:30:00Z,2300-03-02T08:00:00Z,Synthetic study B,"Synthetic impression, read later."
 """
 
 NUMERICS = """\
