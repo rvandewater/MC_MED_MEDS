@@ -86,8 +86,8 @@ those. There is no ICU-stay id.
 | `labs.csv`     | Lab component results              | `LAB//{Component_name}//{Component_units}`                                                                     | `Result_time`                                        | `numeric_value` (parsed), `text_value` (raw) |
 | `rads.csv`     | Radiology reports                  | `RADIOLOGY//{Study}`                                                                                           | `Result_time`                                        | `text_value`: impression                     |
 | `numerics.csv` | Charted / monitor vitals           | `VITAL//{Measure}//{Chart,Monitor}`                                                                            | `Time`                                               | `numeric_value`                              |
-| `pmh.csv`      | Past medical history               | `PMH//ICD//10CM//{code}`, `PMH//ICD//9CM//{code}` (dotted)                                                     | `Noted_date`                                         |                                              |
-| `meds.csv`     | Home medication list               | `HOME_MEDICATION//START//{Med_ID}`, `HOME_MEDICATION//END//{Med_ID}`                                           | `Entry_date`, `End_date`                             |                                              |
+| `pmh.csv`      | Past medical history               | `PMH//ICD//10CM//{code}`, `PMH//ICD//9CM//{code}` (dotted)                                                     | after the patient's last encounter (see below)       | `text_value`: `Noted_date`                   |
+| `meds.csv`     | Home medication list               | `HOME_MEDICATION//START//{Med_ID}`, `HOME_MEDICATION//END//{Med_ID}`                                           | after the patient's last encounter (see below)       | `text_value`: `Entry_date`, `End_date`       |
 
 Code descriptions (order names, medication names, PMH descriptions) are written to
 `metadata/codes.parquet`; official ICD titles and parents come from suMEDS (see
@@ -162,8 +162,8 @@ post-stages run in this order: `sumeds_link_unit_siblings`, `sumeds_normalize_un
   the reconstructed hospital discharge time (see below), or at ED departure for the few death
   visits without a `Hosp_LOS`. `MEDS_DEATH` is not always a subject's last event: like the
   discharge time, it is only accurate to about a day, so some in-stay vitals, labs or orders come
-  after it (typically a few hours), and the source data has a few patients with a later ED visit or
-  a past-medical-history or home-medication entry dated after their death.
+  after it (typically a few hours), and the source data has a few patients with a later ED visit
+  after their death.
 - **Several values in one field.** `Dx_ICD10` and `Dx_ICD9` can hold up to 4 codes (joined by
   `", "`), and `CC` up to 8 chief complaints (joined by `","` or `", "`). Each value becomes its own
   event. MEDS-Extract cannot turn one row into a variable number of events, so the config has fixed
@@ -175,18 +175,34 @@ post-stages run in this order: `sumeds_link_unit_siblings`, `sumeds_normalize_un
   description.
 - **Past medical history** codes are written without the dot in `pmh.csv` (`CodeType` `Dx10` /
   `Dx9`). The ETL restores the dot (after the 3rd character, or the 4th for ICD-9 E codes), so past
-  and ED diagnoses share one layout, e.g. `E119` → `PMH//ICD//10CM//E11.9`. A missing `Noted_date` is
-  written as 2150-01-01 in the release, the dataset authors' placeholder (Kansal et al. 2025, Technical
-  Validation), which would put the entry decades before the patient's visits; such an entry is placed at the
-  patient's first ED arrival instead (47 entries in v1.0.1). A handful of entries with real dates still come
-  before the estimated `MEDS_BIRTH`.
+  and ED diagnoses share one layout, e.g. `E119` → `PMH//ICD//10CM//E11.9`.
 - **Hospital discharge** has no timestamp in MC-MED. It is reconstructed as
   `Arrival_time + Hosp_LOS` days, assuming `Hosp_LOS` covers the whole encounter, ED stay included.
   `Hosp_LOS` is a whole number of days (0 for about 4% of admissions), so the time is clamped to no
   earlier than ED departure. It is still only accurate to about a day: in-stay vitals, labs or
   orders can occur after it.
-- **Home medications** are placed at `Entry_date` (when they were recorded), not `Start_date`, so
-  they never appear before the information was available.
+- **Past-medical-history and home-medication lists are placed after the patient's last encounter**
+  ([#28](https://github.com/rvandewater/MC_MED_MEDS/issues/28)). `pmh.csv` and `meds.csv` are one list per
+  patient: PhysioNet links them to the visits by `MRN` only and gives no extraction time or visit for them
+  (`Active` says whether the patient "was thought to be using the medication at the time of the visit").
+  Each entry has its own date (`Noted_date`; `Entry_date`, `End_date`), but the list was taken at the
+  patient's last visit: in v1.0.1 almost no home-medication `Entry_date` (under 0.01%) falls on or after the
+  patient's last ED arrival day, while 13.5% fall inside an earlier visit, and entries dated inside a visit
+  exist only for patients who came back. Placed at their own dates, as up to 0.5.0, the entries let the
+  inputs at a visit tell whether the patient returns: on the 0.4.0 build, 35% of hospital discharges whose
+  patient came back to the ED within a year had a home-medication entry dated during that stay, against
+  under 0.1% of the discharges of patients who never came back (41% against 12% for a past-medical-history
+  entry dated after the arrival day). Every `PMH//…` and `HOME_MEDICATION//…` event is therefore placed at
+  the patient's **list time**, 00:00 of the day after the latest time of any other event of the patient
+  (arrival, rooming, disposition, admission, departure, reconstructed discharge, orders, administrations,
+  labs, radiology and vitals), so no prediction made at one of the patient's events sees the lists. Placing
+  them at the last visit's arrival instead would mark that visit as the last one. The entry's own date, as
+  recorded (shifted, `%Y-%m-%d`), is kept as the event's `text_value`; it is not a time and says nothing
+  about when the entry was known. The 2150-01-01 placeholder for a missing `Noted_date` (Kansal et al. 2025,
+  Technical Validation) gives no `text_value`. `HOME_MEDICATION//START//…` is written where the entry has an
+  `Entry_date` (when it was recorded, not `Start_date`), and `HOME_MEDICATION//END//…` where it has an
+  `End_date`. The list time comes from the `mcmed_list_time` pre-stage (see
+  [How this package works](#how-this-package-works)).
 - **Not extracted:** waveforms and `waveform_summary.csv`, the next-visit outcome columns
   (`Hours_to_next_visit`, `Dispo_class_next_visit`; these follow from the next visit's events), and
   the lab panel-level fields (`Display_name`, `Abnormal`, normal ranges).
@@ -298,11 +314,18 @@ generic runner (`meds-extract-run`) does everything else: staged download, the c
 pipeline, and provenance stamping. See the
 [MEDS-Extract documentation](https://github.com/mmcdermott/MEDS_extract) for the MESSY format and
 runner details.
-The one step MESSY cannot express, reducing `visits.csv` to one estimated birth time per patient
-(see [Modelling choices](#modelling-choices-and-caveats)), is the `mcmed_subject_birth` stage in
-[`src/MC_MED_MEDS/mcmed_subject_birth.py`](src/MC_MED_MEDS/mcmed_subject_birth.py), which the MESSY file
-declares in `etl.pre_stages` and a `MEDS_transforms.stages` entry point registers; it writes the
-`subject_birth` table the MESSY file reads, and leaves the raw files untouched.
+The two steps MESSY cannot express, which reduce raw tables to one row per patient, are pre-stages the MESSY
+file declares in `etl.pre_stages` and `MEDS_transforms.stages` entry points register. They write tables the
+MESSY file reads, and leave the raw files untouched:
+
+- `mcmed_subject_birth`
+  ([`src/MC_MED_MEDS/mcmed_subject_birth.py`](src/MC_MED_MEDS/mcmed_subject_birth.py)) reduces `visits.csv`
+  to one estimated birth time per patient (see [Modelling choices](#modelling-choices-and-caveats)), the
+  `subject_birth` table;
+- `mcmed_list_time` ([`src/MC_MED_MEDS/mcmed_list_time.py`](src/MC_MED_MEDS/mcmed_list_time.py)) reduces
+  the visit-scoped tables to the time each patient's past-medical-history and home-medication lists are
+  placed at, the `subject_list_time` table that `pmh` and `meds` join.
+
 The MESSY file also declares suMEDS's `sumeds_link_unit_siblings`, `sumeds_normalize_units` and
 `sumeds_enrich` stages in `etl.post_stages`,
 and a second entry point registers [`src/MC_MED_MEDS/sumeds_rules.yaml`](src/MC_MED_MEDS/sumeds_rules.yaml) with
@@ -339,6 +362,21 @@ This repository was generated from the
 template; run `uvx copier update` (with a clean git tree) to pull in template improvements.
 
 ## Breaking changes
+
+### Unreleased
+
+- **Past-medical-history and home-medication events are placed after the patient's last encounter**
+  ([#28](https://github.com/rvandewater/MC_MED_MEDS/issues/28),
+  [MEDS-DEV#689](https://github.com/Medical-Event-Data-Standard/MEDS-DEV/issues/689)). Every `PMH//…` and
+  `HOME_MEDICATION//…` event is now at the patient's list time, 00:00 of the day after their latest other
+  event, instead of at `Noted_date`, `Entry_date` or `End_date`, which revealed whether a patient comes back
+  (see [Modelling choices](#modelling-choices-and-caveats)). Codes and the number of events are unchanged; that
+  date is now the event's `text_value` (`%Y-%m-%d`; none for the 2150-01-01 placeholder). Placeholder-dated
+  history is no longer placed at the first ED arrival. Tasks predicting at or before a patient's last event no
+  longer see these lists in their inputs, so a history criterion built on `PMH//…` matches nothing before
+  such a prediction time. A new pre-stage, `mcmed_list_time`, computes the list time. To migrate, nothing is
+  needed to stay leak-free; to reproduce the old, leaking placement for analysis only, take the event time from
+  `text_value`.
 
 ### 0.5.0 (2026-12-01)
 

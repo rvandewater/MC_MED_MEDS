@@ -178,18 +178,50 @@ def test_past_medical_history_codes_are_dotted_icd(events: pl.DataFrame, codes: 
     assert description["PMH//ICD//9CM//401.9"] is None  # empty Desc10
 
 
-def test_placeholder_history_dates_move_to_first_arrival(events: pl.DataFrame):
-    """A 2150-01-01 Noted_date (the authors' placeholder for a missing date) becomes the first ED arrival."""
-    pmh = events.filter(pl.col("code").str.starts_with("PMH//"))
-    assert pmh.filter(pl.col("time") < datetime(2151, 1, 1)).is_empty()
-    times = pmh.group_by("subject_id").agg(pl.col("time").unique().sort())
+def test_history_and_home_medication_lists_follow_the_last_encounter(events: pl.DataFrame):
+    """PMH and home-medication entries sit at the patient's list time, after their last other event.
+
+    The lists are one snapshot per patient, taken at the last visit, so an entry's own date would leak
+    whether the patient comes back (#28). The list time is 00:00 of the day after the patient's latest
+    visit-scoped event; the entry's own date is only a `text_value`.
+    """
+    lists = events.filter(pl.col("code").str.contains(r"^(PMH|HOME_MEDICATION)//"))
+    times = lists.group_by("subject_id").agg(pl.col("time").unique())
     times = dict(zip(times["subject_id"].to_list(), times["time"].to_list()))
-    # Patient 1's earlier of two arrivals (CSN 101), next to the real Noted_date entries.
-    assert times[1] == [datetime(2199, 6, 1), datetime(2200, 1, 1, 10, 0)]
-    # Patient 4's only entry is a placeholder: their one arrival (CSN 401).
-    assert times[4] == [datetime(2280, 7, 1, 9, 0)]
-    # Real dates are unchanged.
-    assert times[3] == [datetime(2300, 1, 1)]
+    # Patient 1: the second visit's discharge is reconstructed at 2200-01-08 18:00 (arrival + 3 days).
+    assert times[1] == [datetime(2200, 1, 9)]
+    # Patient 2: the ED departure (2250-06-02 03:00) is the last event, after the Hosp_LOS-0 discharge.
+    assert times[2] == [datetime(2250, 6, 3)]
+    # Patient 3: its PMH is dated 2300-01-01, but a radiology result of its one visit comes the day after
+    # the ED departure (2300-03-02 08:00).
+    assert times[3] == [datetime(2300, 3, 3)]
+    # Patient 4: no departure time; the disposition (2280-07-01 11:00) is the last visit time.
+    assert times[4] == [datetime(2280, 7, 2)]
+
+    # Every list event comes after every other timed event of its patient.
+    other = events.filter(~pl.col("code").str.contains(r"^(PMH|HOME_MEDICATION)//")).drop_nulls("time")
+    last = other.group_by("subject_id").agg(pl.col("time").max().alias("last"))
+    first_list = lists.group_by("subject_id").agg(pl.col("time").min().alias("first_list"))
+    assert first_list.join(last, on="subject_id").filter(pl.col("first_list") <= pl.col("last")).is_empty()
+    # ... and it is exactly the midnight after the last one.
+    expected = last.with_columns((pl.col("last").dt.truncate("1d") + timedelta(days=1)).alias("expected"))
+    joined = first_list.join(expected, on="subject_id")
+    assert (joined["first_list"] == joined["expected"]).all()
+
+
+def test_list_entries_keep_their_own_date_as_text(events: pl.DataFrame):
+    """The recorded date is a `text_value`, except the 2150-01-01 placeholder for a missing Noted_date."""
+    pmh = events.filter(pl.col("code").str.starts_with("PMH//"))
+    by_subject = pmh.group_by("subject_id").agg(pl.col("text_value").unique().sort(nulls_last=True))
+    by_subject = dict(zip(by_subject["subject_id"].to_list(), by_subject["text_value"].to_list()))
+    assert by_subject[1] == ["2199-06-01", None]  # one placeholder entry next to the dated ones
+    assert by_subject[4] == [None]  # only a placeholder
+    assert by_subject[3] == ["2300-01-01"]
+    assert pmh.height == 8  # every row of pmh.csv, placeholders included
+
+    meds = events.filter(pl.col("code").str.starts_with("HOME_MEDICATION//"))
+    text = dict(zip(meds["code"].to_list(), meds["text_value"].to_list()))
+    assert text == {"HOME_MEDICATION//START//9001": "2250-01-01", "HOME_MEDICATION//END//9001": "2250-03-01"}
 
 
 def test_ed_diagnoses_have_no_dataset_description(codes: pl.DataFrame):

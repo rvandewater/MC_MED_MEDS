@@ -63,6 +63,10 @@ MC_MED_MEDS = ["**/__pycache__/*", "**/*.pyc", "**/.DS_Store"]
 # visits.csv to one estimated birth time per patient, which the spec's `subject_birth` table reads.
 [project.entry-points."MEDS_transforms.stages"]
 mcmed_subject_birth = "MC_MED_MEDS.mcmed_subject_birth:main"
+# Registers the `mcmed_list_time` pre-stage: per patient, the time the past-medical-history and
+# home-medication lists are placed at (after the patient's last visit-scoped event), which the spec's
+# `pmh` and `meds` tables join as `subject_list_time`.
+mcmed_list_time = "MC_MED_MEDS.mcmed_list_time:main"
 
 # Registers the suMEDS rules under the same name, so the spec's `sumeds_enrich: {rules: MC-MED}` and
 # `--rules MC-MED` find them.
