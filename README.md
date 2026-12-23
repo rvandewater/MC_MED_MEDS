@@ -188,7 +188,7 @@ post-stages run in this order: `sumeds_link_unit_siblings`, `sumeds_normalize_un
   Each entry has its own date (`Noted_date`; `Entry_date`, `End_date`), but the list was taken at the
   patient's last visit: in v1.0.1 almost no home-medication `Entry_date` (under 0.01%) falls on or after the
   patient's last ED arrival day, while 13.5% fall inside an earlier visit, and entries dated inside a visit
-  exist only for patients who came back. Placed at their own dates, as up to 0.5.0, the entries let the
+  exist only for patients who came back. Placed at their own dates, as up to 0.4.0, the entries let the
   inputs at a visit tell whether the patient returns: on the 0.4.0 build, 35% of hospital discharges whose
   patient came back to the ED within a year had a home-medication entry dated during that stay, against
   under 0.1% of the discharges of patients who never came back (41% against 12% for a past-medical-history
@@ -363,22 +363,22 @@ template; run `uvx copier update` (with a clean git tree) to pull in template im
 
 ## Breaking changes
 
-### Unreleased
+### 0.5.0 (2026-12-23)
 
 - **Past-medical-history and home-medication events are placed after the patient's last encounter**
   ([#28](https://github.com/rvandewater/MC_MED_MEDS/issues/28),
   [MEDS-DEV#689](https://github.com/Medical-Event-Data-Standard/MEDS-DEV/issues/689)). Every `PMH//…` and
   `HOME_MEDICATION//…` event is now at the patient's list time, 00:00 of the day after their latest other
   event, instead of at `Noted_date`, `Entry_date` or `End_date`, which revealed whether a patient comes back
-  (see [Modelling choices](#modelling-choices-and-caveats)). Codes and the number of events are unchanged; that
-  date is now the event's `text_value` (`%Y-%m-%d`; none for the 2150-01-01 placeholder). Placeholder-dated
-  history is no longer placed at the first ED arrival. Tasks predicting at or before a patient's last event no
-  longer see these lists in their inputs, so a history criterion built on `PMH//…` matches nothing before
-  such a prediction time. A new pre-stage, `mcmed_list_time`, computes the list time. To migrate, nothing is
-  needed to stay leak-free; to reproduce the old, leaking placement for analysis only, take the event time from
-  `text_value`.
-
-### 0.5.0 (2026-12-01)
+  (see [Modelling choices](#modelling-choices-and-caveats)). This includes the 47 past-medical-history
+  entries (in v1.0.1) whose missing `Noted_date` the release writes as 2150-01-01, the dataset authors'
+  placeholder, which put them at the start of the shifted timeline, decades before the patient's visits.
+  Codes and the number of events are unchanged; the recorded date is now the event's `text_value`
+  (`%Y-%m-%d`; none for the placeholder). Tasks predicting at or before a patient's last event no longer see
+  these lists in their inputs, so a history criterion built on `PMH//…` or `HOME_MEDICATION//…` matches
+  nothing before such a prediction time. A new pre-stage, `mcmed_list_time`, computes the list time. To
+  migrate, nothing is needed to stay leak-free; to reproduce the old, leaking placement for analysis only,
+  take the event time from `text_value`.
 
 - **`AGE` is replaced by one estimated `MEDS_BIRTH` per patient**
   ([#25](https://github.com/rvandewater/MC_MED_MEDS/issues/25)). The per-visit `AGE` events (and their
@@ -388,13 +388,6 @@ template; run `uvx copier update` (with a clean git tree) to pull in template im
   computes it, so the package now ships a little Python besides the MESSY file. To migrate, compute age at
   an event as `(time − birth) / 365.2425 days` from the subject's `MEDS_BIRTH`; this is the averaged
   estimate, not the perturbed age recorded at that visit, which is no longer in the output.
-
-- **Past-medical-history entries without a date are placed at the patient's first ED arrival.** The release
-  writes a missing `Noted_date` as 2150-01-01 (the dataset authors' placeholder), which put those
-  `PMH//…` events at the start of the shifted timeline, decades before the patient's visits and before
-  `MEDS_BIRTH`. Codes are unchanged; only the time of these events moves (47 events in v1.0.1). To find
-  them, look for `PMH//…` events at a subject's first `ED_ARRIVAL//…` time that have no real `Noted_date`
-  in `pmh.csv`.
 
 ### 0.4.0 (2026-11-27)
 
