@@ -1,0 +1,41 @@
+{
+  "title": "MC-MED-MEDS: a MEDS-Extract ETL for MC-MED (Multimodal Clinical Monitoring in the Emergency Department)",
+  "upload_type": "software",
+  "description": "<p>An ETL to extract the MC-MED (Multimodal Clinical Monitoring in the Emergency Department) dataset into the MEDS format. Built on MEDS-Extract; the package registers a MESSY configuration file that maps the raw MC-MED data to the MEDS format.</p>",
+  "creators": [
+    {
+      "name": "van de Water, Robin",
+      "orcid": "0000-0002-2895-4872"
+    }
+  ],
+  "license": "mit",
+  "keywords": [
+    "MEDS",
+    "MEDS-Extract",
+    "ETL",
+    "EHR",
+    "MC-MED",
+    "emergency department",
+    "PhysioNet"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.13026/wvyw-g663",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "dataset"
+    },
+    {
+      "identifier": "10.1038/s41597-025-05419-5",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "publication-article"
+    },
+    {
+      "identifier": "10.1038/s44360-026-00096-z",
+      "relation": "references",
+      "scheme": "doi",
+      "resource_type": "publication-article"
+    }
+  ]
+}
