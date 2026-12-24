@@ -353,9 +353,8 @@ plain ETL (`tests/test_run_with_enrichment.py`). No real MC-MED data is used in 
 To release, bump `project.version` in `pyproject.toml` with `uv version --bump minor|patch|major` in a pull
 request, merge it into `main`, and push a tag with the new version. The tag push uploads the version to PyPI
 (through a [PyPI trusted publisher](https://docs.pypi.org/trusted-publishers/)) and creates its GitHub Release;
-see [`CONTRIBUTORS.md`](CONTRIBUTORS.md#releasing). Optionally archive releases on
-[Zenodo](https://docs.github.com/en/repositories/archiving-a-github-repository/referencing-and-citing-content)
-for a citable DOI, and update `CITATION.cff` accordingly.
+see [`CONTRIBUTORS.md`](CONTRIBUTORS.md#releasing). Zenodo archives each GitHub
+Release ([`.zenodo.json`](.zenodo.json) holds its metadata); see [Citation](#citation).
 
 This repository was generated from the
 [ETL_MEDS_Template](https://github.com/Medical-Event-Data-Standard/ETL_MEDS_Template) copier
@@ -459,3 +458,60 @@ template; run `uvx copier update` (with a clean git tree) to pull in template im
   `data/`, `metadata/`, `.logs/` and `.meds_extract_run/`. The MEDS data and metadata are
   unchanged. To migrate, add `"overrides=['cleanup_intermediates=false']"` to `meds-extract-run`
   wherever you read a stage directory after the run.
+
+## Citation
+
+If you use this ETL, cite this software and the dataset you built with it.
+
+**This ETL.** Every GitHub release of this repository is archived on [Zenodo](https://zenodo.org/); the DOI that
+covers all versions will be added here after the first archived release. GitHub's *Cite this repository* button
+reads [`CITATION.cff`](CITATION.cff).
+
+```bibtex
+@software{vandewater2026mcmedmeds,
+  author = {van de Water, Robin},
+  title = {{MC-MED-MEDS}: a {MEDS-Extract} {ETL} for {MC-MED}},
+  year = {2026},
+  url = {https://github.com/rvandewater/MC_MED_MEDS}
+}
+```
+
+**MC-MED**, as its [PhysioNet page](https://physionet.org/content/mc-med/1.0.1/) asks: the dataset, the original
+publication and PhysioNet's standard citation.
+
+- Kansal, A., Chen, E., Jin, B. T., Rajpurkar, P., & Kim, D. (2025). Multimodal Clinical Monitoring in the Emergency Department (MC-MED) (version 1.0.1). PhysioNet. RRID:SCR_007345. <https://doi.org/10.13026/wvyw-g663>
+- Kansal, A., Chen, E., Jin, B. T., Rajpurkar, P., & Kim, D. A. (2025). MC-MED, multimodal clinical monitoring in the emergency department. Scientific Data, 12, 1094. <https://doi.org/10.1038/s41597-025-05419-5>
+- Pollard, T., Moody, B. E., Lehman, L., Gow, B., Fernandes, C., Xie, C., Johnson, A., Mark, R. G., & Heldt, T. (2026). PhysioNet as a global platform for biomedical research. Nature Health, 1(8), 792–795. <https://doi.org/10.1038/s44360-026-00096-z>
+
+```bibtex
+@misc{kansal2025mcmeddata,
+  author = {Kansal, Aman and Chen, Emma and Jin, Boyang Tom and Rajpurkar, Pranav and Kim, David},
+  title = {Multimodal Clinical Monitoring in the Emergency Department ({MC-MED})},
+  howpublished = {PhysioNet},
+  note = {Version 1.0.1. RRID:SCR\_007345},
+  year = {2025},
+  doi = {10.13026/wvyw-g663},
+  url = {https://doi.org/10.13026/wvyw-g663}
+}
+
+@article{kansal2025mcmed,
+  author = {Kansal, Aman and Chen, Emma and Jin, Boyang Tom and Rajpurkar, Pranav and Kim, David A.},
+  title = {{MC-MED}, multimodal clinical monitoring in the emergency department},
+  journal = {Scientific Data},
+  volume = {12},
+  pages = {1094},
+  year = {2025},
+  doi = {10.1038/s41597-025-05419-5}
+}
+
+@article{pollard2026physionet,
+  author = {Pollard, Tom and Moody, Benjamin and Lehman, Li-wei and Gow, Brian and Fernandes, Chrystinne and Xie, Chen and Johnson, Alistair and Mark, Roger and Heldt, Thomas},
+  title = {{PhysioNet} as a global platform for biomedical research},
+  journal = {Nature Health},
+  volume = {1},
+  number = {8},
+  pages = {792--795},
+  year = {2026},
+  doi = {10.1038/s44360-026-00096-z}
+}
+```

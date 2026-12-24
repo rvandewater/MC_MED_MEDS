@@ -1,13 +1,89 @@
 cff-version: 1.2.0
 title: "MC-MED-MEDS"
 message: >-
-  If you use this software, please cite it using the metadata from this file.
+  If you use this software, please cite it using the metadata from this file, and cite the
+  dataset it processes as listed under references.
 type: software
 authors:
-  - name: "Robin van de Water"
+  - family-names: "van de Water"
+    given-names: "Robin"
+    orcid: "https://orcid.org/0000-0002-2895-4872"
     email: "r.p.vandewater@gmail.com"
 repository-code: "https://github.com/rvandewater/MC_MED_MEDS"
-abstract: >
-  An ETL to extract the MC-MED (Multimodal Clinical Monitoring in the Emergency Department) dataset into the MEDS format. Built on MEDS-Extract; the package registers a MESSY
-  configuration file that maps the raw MC-MED data to the MEDS format.
+url: "https://github.com/rvandewater/MC_MED_MEDS"
+abstract: >-
+  An ETL to extract the MC-MED (Multimodal Clinical Monitoring in the Emergency Department) dataset into the MEDS format. Built on MEDS-Extract; the package registers a MESSY configuration file that maps the raw MC-MED data to the MEDS format.
+keywords:
+  - "MEDS"
+  - "MEDS-Extract"
+  - "ETL"
+  - "EHR"
+  - "MC-MED"
+  - "emergency department"
+  - "PhysioNet"
 license: MIT
+references:
+  - type: data
+    title: "Multimodal Clinical Monitoring in the Emergency Department (MC-MED)"
+    authors:
+      - family-names: "Kansal"
+        given-names: "Aman"
+      - family-names: "Chen"
+        given-names: "Emma"
+      - family-names: "Jin"
+        given-names: "Boyang Tom"
+      - family-names: "Rajpurkar"
+        given-names: "Pranav"
+      - family-names: "Kim"
+        given-names: "David"
+    publisher:
+      name: PhysioNet
+    version: "1.0.1"
+    year: 2025
+    doi: 10.13026/wvyw-g663
+  - type: article
+    title: "MC-MED, multimodal clinical monitoring in the emergency department"
+    authors:
+      - family-names: "Kansal"
+        given-names: "Aman"
+      - family-names: "Chen"
+        given-names: "Emma"
+      - family-names: "Jin"
+        given-names: "Boyang Tom"
+      - family-names: "Rajpurkar"
+        given-names: "Pranav"
+      - family-names: "Kim"
+        given-names: "David A."
+    journal: "Scientific Data"
+    volume: 12
+    start: 1094
+    year: 2025
+    doi: 10.1038/s41597-025-05419-5
+  - type: article
+    title: "PhysioNet as a global platform for biomedical research"
+    authors:
+      - family-names: Pollard
+        given-names: Tom
+      - family-names: Moody
+        given-names: Benjamin
+      - family-names: Lehman
+        given-names: Li-wei
+      - family-names: Gow
+        given-names: Brian
+      - family-names: Fernandes
+        given-names: Chrystinne
+      - family-names: Xie
+        given-names: Chen
+      - family-names: Johnson
+        given-names: Alistair
+      - family-names: Mark
+        given-names: Roger
+      - family-names: Heldt
+        given-names: Thomas
+    journal: "Nature Health"
+    volume: 1
+    issue: 8
+    start: 792
+    end: 795
+    year: 2026
+    doi: 10.1038/s44360-026-00096-z
