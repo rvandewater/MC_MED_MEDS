@@ -5,6 +5,7 @@
 [![code-quality](https://github.com/rvandewater/MC_MED_MEDS/actions/workflows/code-quality-main.yaml/badge.svg)](https://github.com/rvandewater/MC_MED_MEDS/actions/workflows/code-quality-main.yaml)
 ![python](https://img.shields.io/badge/-Python_3.11--3.13-blue?logo=python&logoColor=white)
 [![license](https://img.shields.io/badge/License-MIT-green.svg?labelColor=gray)](https://github.com/rvandewater/MC_MED_MEDS#license)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25602538.svg)](https://doi.org/10.5281/zenodo.25602538)
 
 An ETL to extract the MC-MED (Multimodal Clinical Monitoring in the Emergency Department) dataset into the MEDS format. Built on [MEDS-Extract](https://github.com/mmcdermott/MEDS_extract).
 
@@ -463,16 +464,18 @@ template; run `uvx copier update` (with a clean git tree) to pull in template im
 
 If you use this ETL, cite this software and the dataset you built with it.
 
-**This ETL.** Every GitHub release of this repository is archived on [Zenodo](https://zenodo.org/); the DOI that
-covers all versions will be added here after the first archived release. GitHub's *Cite this repository* button
-reads [`CITATION.cff`](CITATION.cff).
+**This ETL.** Every GitHub release of this repository is archived on [Zenodo](https://zenodo.org/); the DOI
+[10.5281/zenodo.25602538](https://doi.org/10.5281/zenodo.25602538) covers all versions and always resolves to the
+latest one. GitHub's *Cite this repository* button reads [`CITATION.cff`](CITATION.cff).
 
 ```bibtex
 @software{vandewater2026mcmedmeds,
   author = {van de Water, Robin},
   title = {{MC-MED-MEDS}: a {MEDS-Extract} {ETL} for {MC-MED}},
   year = {2026},
-  url = {https://github.com/rvandewater/MC_MED_MEDS}
+  publisher = {Zenodo},
+  doi = {10.5281/zenodo.25602538},
+  url = {https://doi.org/10.5281/zenodo.25602538}
 }
 ```
 
